@@ -34,6 +34,7 @@ export type DisplayType =
     | 'image_view'
     | 'mcp_discovery'
     | 'mcp_call'
+    | 'bi_query'
     | 'find_operations'
     | 'run_operation'
     | 'search_weknora_docs'
@@ -193,6 +194,32 @@ export interface DatabaseQueryData {
     columns: string[];
     rows: Array<Record<string, any>>;
     row_count: number;
+}
+
+// The chart the backend recommends for a question-answering result.
+export interface BiQueryChart {
+    type: 'line' | 'bar' | 'kpi' | 'table';
+    x?: string;
+    y?: string;
+    x_label?: string;
+    y_label?: string;
+}
+
+// BiQueryData is the result of a question answered by the semantic layer.
+//
+// The rows are lists, in the order of the columns: the backend sends the
+// columns and the rows separately.
+export interface BiQueryData {
+    display_type: 'bi_query';
+    status: 'ok' | 'clarify';
+    s2sql?: string;
+    sql?: string;
+    columns: string[];
+    rows: any[][];
+    chart?: BiQueryChart;
+    warnings?: string[];
+    candidates?: string[];
+    elapsed_ms?: number;
 }
 
 // Web search result item
@@ -484,6 +511,7 @@ export type ToolResultData =
     | ThinkingData
     | PlanData
     | DatabaseQueryData
+    | BiQueryData
     | WebSearchResultsData
     | WebFetchResultsData
     | GrepResultsData
