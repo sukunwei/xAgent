@@ -22,6 +22,7 @@ help:
 	@echo "  docker-restart        重启 Docker 容器"
 	@echo ""
 	@echo "服务管理:"
+	@echo "  up                本地一键启动（复用本地镜像，自动拉起 Docker 守护进程）"
 	@echo "  start-all         启动所有服务"
 	@echo "  stop-all          停止所有服务"
 	@echo "  start-ollama      仅启动 Ollama 服务"
@@ -173,6 +174,11 @@ docker-build-all: docker-build-app docker-build-docreader docker-build-frontend
 docker-run:
 	@[ -f .env ] || ([ -f .env.example ] && cp .env.example .env || touch .env)
 	docker-compose up
+
+# 本地一键启动（复用本地镜像，自动拉起 Docker 守护进程）
+.PHONY: up
+up:
+	./scripts/dev-up.sh
 
 # 使用新脚本启动所有服务
 start-all:
