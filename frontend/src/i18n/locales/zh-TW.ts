@@ -1,4 +1,5 @@
 import common from './zh-TW/common.ts'
+import bi from './zh-TW/bi.ts'
 import auth from './zh-TW/auth.ts'
 import chat from './zh-TW/chat.ts'
 import agent from './zh-TW/agent.ts'
@@ -10,6 +11,7 @@ import system from './zh-TW/system.ts'
 
 export default {
   ...common,
+  ...bi,
   ...auth,
   ...chat,
   ...agent,

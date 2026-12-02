@@ -5,7 +5,7 @@
       <!-- A single number is shown as a number, not as a chart. -->
       <div v-if="chartType === 'kpi'" class="kpi-value">
         <span class="kpi-number">{{ kpiText }}</span>
-        <span v-if="chart?.y_label" class="kpi-label">{{ chart.y_label }}</span>
+        <span v-if="chartSpec?.y_label" class="kpi-label">{{ chartSpec.y_label }}</span>
       </div>
       <div v-else ref="chartElement" class="chart-canvas"></div>
     </div>
@@ -94,6 +94,8 @@ const rows = computed<any[][]>(() => props.data?.rows ?? []);
 const hasRows = computed(() => rows.value.length > 0);
 const warnings = computed<string[]>(() => props.data?.warnings ?? []);
 const chartType = computed(() => resolveChartType(props.data?.chart));
+// The chart the backend recommended, if there is one.
+const chartSpec = computed(() => props.data?.chart);
 const hasDetails = computed(() => Boolean(props.data?.s2sql || props.data?.sql));
 
 const kpiText = computed(() => {

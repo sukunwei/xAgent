@@ -1,6 +1,7 @@
 export const LOCALE_DOMAINS = [
   'common',
   'auth',
+  'bi',
   'chat',
   'agent',
   'knowledge',
@@ -19,6 +20,9 @@ export type LocaleDomain = (typeof LOCALE_DOMAINS)[number]
  * scripts never lose keys.
  */
 export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
+  // The Chat BI semantic layer.
+  bi: 'bi',
+
   // common & cross-cutting shell / onboarding / navigation
   common: 'common',
   error: 'common',

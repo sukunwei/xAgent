@@ -1,4 +1,5 @@
 import common from './ja-JP/common.ts'
+import bi from './ja-JP/bi.ts'
 import auth from './ja-JP/auth.ts'
 import chat from './ja-JP/chat.ts'
 import agent from './ja-JP/agent.ts'
@@ -10,6 +11,7 @@ import system from './ja-JP/system.ts'
 
 export default {
   ...common,
+  ...bi,
   ...auth,
   ...chat,
   ...agent,

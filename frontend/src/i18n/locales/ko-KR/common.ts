@@ -635,6 +635,7 @@ export default {
     }
   },
   menu: {
+    bi: "스마트 BI",
     sessionInProgress: '대화 진행 중',
     sessionUnread: '새 답변',
     knowledgeBase: '지식베이스',

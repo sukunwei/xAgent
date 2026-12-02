@@ -1,0 +1,10 @@
+mcp<3,>=2
+pymysql>=1.1.1
+sqlparse>=0.5.3
+starlette>=0.37
+uvicorn>=0.30
+
+[dev]
+pytest>=8.0
+pytest-asyncio>=0.24
+ruff>=0.6

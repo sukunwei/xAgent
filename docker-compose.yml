@@ -418,6 +418,11 @@ services:
         condition: service_healthy
     networks:
       - WeKnora-network
+      # The development stack (docker-compose.dev.yml) runs postgres and redis
+      # on WeKnora-network-dev. The app joins it as well so it can reach the
+      # database it is configured for; both compose files use the same project
+      # name, so the network is the same one.
+      - WeKnora-network-dev
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -1105,6 +1110,11 @@ services:
 
 networks:
   WeKnora-network:
+    driver: bridge
+  # The development stack's network. It is declared here so the app can join
+  # it; the development compose file defines the same network under the same
+  # project name.
+  WeKnora-network-dev:
     driver: bridge
 
 volumes:
