@@ -20,6 +20,10 @@ type RenderResult struct {
 	SQL string
 	// Warnings explain what the renderer had to assume.
 	Warnings []string
+	// Scope is the metric scope the query applied, empty when the metrics
+	// carry none. It travels with the result so the card can say what the
+	// numbers were counted over.
+	Scope string
 }
 
 // RenderPlan turns a corrected plan into physical SQL.
@@ -168,7 +172,10 @@ func RenderPlan(plan *SemanticPlan, candidates *Candidates, dialect Dialect) (*R
 	}
 	statements = append(statements, fmt.Sprintf("LIMIT %d", limit))
 
-	return &RenderResult{SQL: strings.Join(statements, "\n")}, nil
+	return &RenderResult{
+		SQL:   strings.Join(statements, "\n"),
+		Scope: scope,
+	}, nil
 }
 
 // LimitExceededError is returned when a question asks for more rows than the

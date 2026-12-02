@@ -332,7 +332,8 @@ func biTestService(
 			TenantID: biTestTenantID, DatasetID: dataset.ID, Name: "成交總額", BizName: "gmv",
 			MetricType: types.BiMetricTypeAtomic, DefineType: types.BiDefineTypeMeasure,
 			Agg: "SUM", Expr: "amount", FilterSQL: "status = 'PAID'", Unit: "元",
-			Alias: types.JSON(`["成交金額","銷售額"]`), RelateDimensions: types.JSON(`[]`),
+			DataFormat: "#,##0.00",
+			Alias:      types.JSON(`["成交金額","銷售額"]`), RelateDimensions: types.JSON(`[]`),
 			Status: types.BiStatusActive,
 		},
 		{

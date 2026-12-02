@@ -300,6 +300,43 @@ curl -X POST http://localhost:8080/api/v1/bi/relations \
 | `PUT` | `/bi/relations/:id` | 更新 |
 | `DELETE` | `/bi/relations/:id` | 刪除 |
 
+## 圖表建議多了什麼
+
+問數工具回傳的 `chart` 是**圖表的形狀**，不是圖片：前端拿它自己畫。
+
+```json
+{
+  "type": "bar",
+  "x": "region",
+  "x_label": "銷售地區",
+  "x_role": "category",
+  "y": "gmv",
+  "y_label": "成交總額",
+  "y_role": "metric",
+  "value_format": "#,##0.00",
+  "value_unit": "元",
+  "filters": [
+    { "kind": "dimension", "dimension": "region", "label": "銷售地區", "value": "north" },
+    { "kind": "scope", "label": "口徑", "value": "status = 'PAID'" }
+  ]
+}
+```
+
+| 欄位 | 意義 |
+|---|---|
+| `type` | 後端依語意規則推薦的類型：`line` / `bar` / `kpi` / `table`（`pie` 是前端依形狀修正出來的） |
+| `x` / `y` | 兩條軸**各是結果裡的哪一欄**（欄位名，不是位置） |
+| `x_role` / `y_role` | 欄位的角色：`time` / `category` / `metric` |
+| `value_format` | 指標的數字格式（`bi_metric.data_format`），前端依它格式化圖上的數字 |
+| `value_unit` | 指標的單位（`bi_metric.unit`） |
+| `filters` | 這次查詢實際用的條件：維度條件與指標口徑 |
+
+**前端會依資料的形狀修正推薦**（SuperSonic 的做法）：推薦長條圖時，若資料點不多且值皆非負會改畫**餅圖**，資料點太多則改畫表格；推薦折線圖時不會變成餅圖。修正只在推薦的類型家族內進行。
+
+**圖例列的是系列**：圖例可點擊切換，所以圖例的項目是**系列本身**——折線與長條是指標名（`y_label`），餅圖是各塊的名稱（橫軸的值）。前端不畫伺服器給的圖片，只畫形狀。
+
+> 服務端**不產圖片**：整個結果裡沒有任何圖片欄位，畫圖是前端的事。
+
 ## 從零建立一個可問數的模型
 
 1. `POST /bi/datasources` —— 建立數據源（需要 `SYSTEM_AES_KEY`）。

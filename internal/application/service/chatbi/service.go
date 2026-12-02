@@ -318,12 +318,14 @@ func (s *ChatBIService) Plan(ctx context.Context, request QueryRequest) (*PlanOu
 	}
 	warnings = append(warnings, rendered.Warnings...)
 
-	// S6: recommend a chart.
+	// S6: recommend a chart, and say which conditions it looked at.
+	chart := RecommendChart(corrected, candidates)
+	chart.Filters = ChartFilters(corrected, candidates, rendered.Scope)
 	return &PlanOutcome{
 		S2SQL:      s2sql,
 		SQL:        rendered.SQL,
 		Warnings:   warnings,
-		Chart:      RecommendChart(corrected, candidates),
+		Chart:      chart,
 		Candidates: candidates,
 	}, nil
 }

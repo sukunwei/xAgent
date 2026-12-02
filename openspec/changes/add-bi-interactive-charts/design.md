@@ -62,6 +62,8 @@
 
 圖例切換是 echarts legend 的 `selectedMode`（預設即可點）；tooltip 的 formatter 是一個函式，讀 `value_format` 格式化。
 
+**圖例列的是系列，不是類別：** legend 的 `data` 要填**系列本身**——折線與長條填指標名（`成交總額`），餅圖填各塊的名稱（`north` / `south` / `central`）。填橫軸的值（類別）會讓 echarts 找不到對應的系列而**完全不畫圖例**：類別不是能切換的系列，切了也沒東西可切。
+
 **為什麼不另做元件：** 這幾個互動都是 echarts 內建能力，包一層只會多一份狀態同步。
 
 ### D6. 匯出 PNG 用 echarts 的 `getConnectedDataURL`

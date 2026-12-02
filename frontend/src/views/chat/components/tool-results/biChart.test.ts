@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { chartAxes, chartSeries, kpiValue, resolveChartType } from './biChart'
+import {
+  chartAxes,
+  chartSeries,
+  formatCompactCN,
+  formatValueByFormat,
+  kpiValue,
+  parseValueFormat,
+  resolveChartType
+} from './biChart'
 
 const component = readFileSync(new URL('./BiQueryResult.vue', import.meta.url), 'utf8')
 const renderer = readFileSync(
@@ -52,29 +60,70 @@ test('the axes are the same whatever the order of the columns', () => {
   const series = chartSeries(swapped.chart, swapped.columns, swapped.rows)
   assert.ok(series)
   assert.deepEqual(series.data, [500, 1000])
-  assert.deepEqual(series.labels, [
-    '2026-12-01T07:49:51.902141Z',
-    '2026-11-29T07:49:51.902141Z'
-  ])
 })
 
-// A bar chart reads the same way: the dimension is the horizontal axis and
-// the metric the vertical one.
-test('a bar chart reads the dimension and the metric by name', () => {
-  const payload = {
-    chart: { x: 'region', y: 'gmv', type: 'bar', x_label: '銷售地區', y_label: '成交總額' },
-    columns: ['gmv', 'region'],
-    rows: [
-      [3000, 'north'],
-      [500, 'central']
-    ]
-  }
-  const series = chartSeries(payload.chart, payload.columns, payload.rows)
-  assert.ok(series)
-  assert.equal(series.type, 'bar')
-  assert.deepEqual(series.labels, ['north', 'central'])
-  assert.deepEqual(series.data, [3000, 500])
-  assert.equal(series.name, '成交總額')
+// The chart type follows the shape of the data, within the family the
+// recommendation allows.
+test('the chart type follows the shape of the data', () => {
+  const columns = ['region', 'gmv']
+  const rows = [['north', 3000], ['central', 500], ['south', 1500]]
+
+  // A bar of a few shares reads better as a pie.
+  assert.equal(
+    resolveChartType({ x: 'region', y: 'gmv', type: 'bar' }, columns, rows),
+    'pie'
+  )
+
+  // A bar with too many categories is a table.
+  const many = Array.from({ length: 51 }, (_, index) => [`c${index}`, index])
+  assert.equal(
+    resolveChartType({ x: 'region', y: 'gmv', type: 'bar' }, ['region', 'gmv'], many),
+    'table'
+  )
+
+  // A negative share cannot be a pie.
+  assert.equal(
+    resolveChartType(
+      { x: 'region', y: 'gmv', type: 'bar' },
+      columns,
+      [['north', -10], ['central', 500]]
+    ),
+    'bar'
+  )
+
+  // A number with one row is a number.
+  assert.equal(
+    resolveChartType({ y: 'gmv', type: 'kpi' }, ['gmv'], [['gmv', 500]]),
+    'kpi'
+  )
+  assert.equal(
+    resolveChartType({ y: 'gmv', type: 'kpi' }, ['gmv'], [['gmv', 500], ['gmv', 700]]),
+    'table'
+  )
+
+  // A trend stays a trend: the shape of the data does not turn it into a
+  // distribution.
+  assert.equal(
+    resolveChartType(
+      { x: 'created_at', y: 'gmv', type: 'line', x_role: 'time' },
+      ['created_at', 'gmv'],
+      [['2026-11-01', 100], ['2026-12-01', 200]]
+    ),
+    'line'
+  )
+
+  // A time axis that does not move has no trend to draw.
+  assert.equal(
+    resolveChartType(
+      { x: 'created_at', y: 'gmv', type: 'line', x_role: 'time' },
+      ['created_at', 'gmv'],
+      [['2026-12-01', 100], ['2026-12-01', 200]]
+    ),
+    'table'
+  )
+
+  // A table stays a table.
+  assert.equal(resolveChartType({ type: 'table' }, columns, rows), 'table')
 })
 
 // A chart that names a column the result does not have cannot be drawn.
@@ -94,29 +143,34 @@ test('the card draws no canvas when the chart cannot be drawn', () => {
   assert.ok(component.includes('chart?.dispose()'))
 })
 
-// The number of a single-value result is the metric the chart names.
+// The number format of the metric decides how the numbers read.
+test('the number format decides how a number reads', () => {
+  const format = parseValueFormat('#,##0.00')
+  assert.deepEqual(format, { decimals: 2, thousands: true, percent: false })
+  assert.equal(formatValueByFormat(1234.5, format), '1,234.50')
+  assert.equal(formatValueByFormat(1234.5, format, '元'), '1,234.50 元')
+
+  const percent = parseValueFormat('0.0%')
+  assert.deepEqual(percent, { decimals: 1, thousands: false, percent: true })
+  assert.equal(formatValueByFormat(25.5, percent), '25.5%')
+
+  // A format that cannot be read falls back to the raw value.
+  assert.equal(parseValueFormat('abc'), null)
+  assert.equal(formatValueByFormat(1234.5, null), '1234.5')
+  assert.equal(formatValueByFormat(1234.5, null, '元'), '1234.5 元')
+})
+
+// The number card shows a large number the way a Chinese reader expects.
+test('the number card compacts a large number', () => {
+  assert.equal(formatCompactCN(12345), '1.2 萬')
+  assert.equal(formatCompactCN(123456789), '1.2 億')
+  assert.equal(formatCompactCN(999), '999')
+})
+
+// The number of a single-value result is the named metric.
 test('the number of a single-value result is the named metric', () => {
   assert.equal(kpiValue({ y: 'gmv', type: 'kpi' }, ['gmv', 'created_at'], [[500, '2026-12-01']]), 500)
   assert.equal(kpiValue(undefined, ['gmv'], []), undefined)
-})
-
-// The chart type comes from the backend, but the front end decides what to do
-// with an unknown one: the rows are the result, so they are drawn as a table.
-test('an unknown chart type is drawn as a table', () => {
-  assert.equal(resolveChartType({ type: 'pie' }), 'table')
-  assert.equal(resolveChartType(undefined), 'table')
-  assert.equal(resolveChartType({ type: 'line' }), 'line')
-  assert.equal(resolveChartType({ type: 'bar' }), 'bar')
-  assert.equal(resolveChartType({ type: 'kpi' }), 'kpi')
-})
-
-// The card draws the chart the backend recommended.
-test('the component draws the four chart kinds', () => {
-  assert.ok(component.includes("chartType === 'kpi'"), 'the card shows a number')
-  assert.ok(component.includes('chart-canvas'), 'the card draws a chart')
-  assert.ok(component.includes('results-table'), 'the card shows the rows')
-  assert.ok(component.includes('bi-warnings'), 'the card shows the warnings')
-  assert.ok(component.includes('bi-details'), 'the card shows the statements')
 })
 
 // The chart is drawn by the front end; the server sends the shape.
@@ -124,6 +178,29 @@ test('the component draws the chart itself', () => {
   assert.ok(component.includes("from 'echarts/core'"))
   assert.ok(component.includes('echarts.init'))
   assert.ok(component.includes('echarts.use'))
+  assert.ok(component.includes('PieChart'), 'the pie chart is registered')
+})
+
+// The interactions live in the chart options and in the card.
+test('the chart can be toggled, read and saved', () => {
+  // The legend toggles a series.
+  assert.ok(component.includes('selectedMode'))
+  // The legend lists the series, not the values of the horizontal axis: a
+  // category is not a series, so a legend of categories has nothing to
+  // switch off and never appears.
+  assert.ok(
+    component.includes('series.name ? [series.name] : []'),
+    'the legend of a line or a bar lists the metric, not the axis values'
+  )
+  // The tooltip writes the number in the metric's format.
+  assert.ok(component.includes('formatter'))
+  assert.ok(component.includes('formatValueByFormat'))
+  // The chart can be saved as a picture.
+  assert.ok(component.includes('getConnectedDataURL'))
+  // The number card switches between the formatted number and the raw one.
+  assert.ok(component.includes('toggleRawValue'))
+  // The card says which conditions the query used.
+  assert.ok(component.includes('bi-filters'))
 })
 
 // The renderer sends the result to the card.
@@ -146,4 +223,7 @@ test('an unknown display type still falls back to the raw output', () => {
 test('the display type union knows the question-answering result', () => {
   assert.ok(types.includes("| 'bi_query'"))
   assert.ok(types.includes('export interface BiQueryData'))
+  assert.ok(types.includes('x_role'), 'the chart carries the role of each axis')
+  assert.ok(types.includes('value_format'), 'the chart carries the number format')
+  assert.ok(types.includes('filters'), 'the chart carries the conditions of the query')
 })

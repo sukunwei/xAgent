@@ -169,6 +169,15 @@ func TestTheChartIsAShapeNamedAfterItsColumns(t *testing.T) {
 	require.NotEmpty(t, plan.Chart.XLabel)
 	require.NotEmpty(t, plan.Chart.YLabel)
 
+	// The front end cannot tell a time column from a category column by its
+	// name, so the recommendation says which role each column plays.
+	require.Equal(t, "category", plan.Chart.XRole)
+	require.Equal(t, "metric", plan.Chart.YRole)
+
+	// The number format travels with it: the numbers on the chart have to
+	// look the way the metric meant them.
+	require.NotEmpty(t, plan.Chart.ValueFormat)
+
 	// The chart travels as a shape: the payload holds the columns and the
 	// rows, and nothing that looks like an image.
 	encoded, err := json.Marshal(plan)
@@ -176,6 +185,23 @@ func TestTheChartIsAShapeNamedAfterItsColumns(t *testing.T) {
 	for _, forbidden := range []string{`"image"`, `"png"`, `"svg"`, `"base64"`, `"chart_data"`} {
 		require.NotContains(t, string(encoded), forbidden, "the result must not carry "+forbidden)
 	}
+}
+
+// The clarification carries no chart.
+//
+// There are no rows, so there is nothing to draw and no condition to show.
+func TestAClarificationCarriesNoChart(t *testing.T) {
+	service, _, _ := biTestService(t, "")
+	outcome, err := service.Query(context.Background(), chatbi.QueryRequest{
+		TenantID:  biTestTenantID,
+		Question:  "營收是多少",
+		ChatModel: fixedChatModel{answer: "SELECT revenue FROM orders"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, chatbi.OutcomeClarify, outcome.Status)
+	require.Empty(t, outcome.Chart.X)
+	require.Empty(t, outcome.Chart.Y)
+	require.Empty(t, outcome.Chart.Filters)
 }
 
 // The tool payload carries the display type the front end dispatches on.

@@ -62,15 +62,49 @@ MCP_QUERY_TIMEOUT_MS=30000
 `MCP_HOST` 必須是可路由的位址（不是 `127.0.0.1`），因為 WeKnora 跑在容器裡，要從
 容器連進來。
 
-## 3. 執行
+## 3. 執行（Docker，由 compose 管理）
+
+這個服務已經是 `docker-compose.yml` 的一個 service，跟 WeKnora 的其他服務一起被
+compose 管理：
+
+```yaml
+  mcp-mysql:
+    build:
+      context: ./mcp-mysql
+    image: weknora-mcp-mysql:local
+    container_name: WeKnora-mcp-mysql
+    ports:
+      - "${MCP_MYSQL_PORT:-18086}:18086"
+    environment:
+      - MYSQL_HOST=host.docker.internal
+      - MYSQL_PORT=${MYSQL_HOST_PORT:-3306}
+      - MYSQL_USER=${NORTHWIND_MYSQL_USER:-northwind_ro}
+      - MYSQL_PASSWORD=${NORTHWIND_MYSQL_PASSWORD:-}
+      - MYSQL_DATABASE=${NORTHWIND_MYSQL_DATABASE:-northwind}
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=18086
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+啟動：
+
+```bash
+docker compose up -d mcp-mysql
+```
+
+MySQL 跑在 host 上（brew 安裝的），所以容器用 `host.docker.internal:3306` 連過去。
+端點在容器內是 `http://mcp-mysql:18086/mcp`，WeKnora 直接用 compose 服務名呼叫。
+
+不想用 Docker 時也可以在 host 上直接跑：
 
 ```bash
 uv sync --extra dev
 uv run python -m mcp_mysql
 ```
 
-啟動後端點在 `http://<host>:18086/mcp`，走 MCP 的 Streamable HTTP 傳輸
-（stateless 模式）。每個請求都要帶 bearer token：
+端點走 MCP 的 Streamable HTTP 傳輸（stateless 模式），每個請求都要帶 bearer token：
 
 ```bash
 curl -s http://127.0.0.1:18086/mcp \
@@ -89,7 +123,7 @@ WeKnora 的出站 MCP 服務走 `POST /api/v1/mcp-services`：
   "name": "northwind-mysql",
   "description": "Northwind 範例資料庫（MySQL）的唯讀查詢工具",
   "transport_type": "http-streamable",
-  "url": "http://host.docker.internal:18086/mcp",
+  "url": "http://mcp-mysql:18086/mcp",
   "auth_config": {
     "auth_type": "bearer",
     "token": "<MCP_AUTH_TOKEN>"
@@ -98,13 +132,17 @@ WeKnora 的出站 MCP 服務走 `POST /api/v1/mcp-services`：
 }
 ```
 
-`url` 裡的 `host.docker.internal` 是 WeKnora 容器看見的 host。WeKnora 的
-`SSRF_WHITELIST_EXTRA` 預設已經包含這個名稱，所以不需要額外設定。
+`url` 用的是 compose 服務名 `mcp-mysql`，WeKnora 與它在同一個網路。它必須列在
+WeKnora 的 `SSRF_WHITELIST_EXTRA` 裡，否則會被 SSRF 檢查擋掉：
+
+```
+SSRF_WHITELIST_EXTRA=...,host.docker.internal,mcp-mysql
+```
 
 註冊完之後測一下連線：
 
 ```bash
-curl -X POST http://127.0.0.1:18099/api/v1/mcp-services/<id>/test -H "X-API-Key: <key>"
+curl -X POST http://127.0.0.1:18081/api/v1/mcp-services/<id>/test -H "X-API-Key: <key>"
 ```
 
 ### 讓 agent 用得上

@@ -1,4 +1,14 @@
 # 开发环境配置 - 只启动基础设施服务，app 和 frontend 在本地运行
+#
+# 这个 stack 有自己的 compose project name（weknora-dev）。生产栈
+# （docker-compose.yml）的 project name 是 weknora，两个文件如果共用一个
+# project，compose 会按 project + service 的 label 认容器，于是起任何一边的
+# postgres/redis 都会把另一边的容器 recreate 掉。分开 project 之后两边可以
+# 同时存在。
+#
+# 下面的 volume 都显式钉了 name，project 改名后仍然指向原来那批数据。
+name: weknora-dev
+
 services:
   # 只启动依赖的基础设施服务
   postgres:
@@ -34,6 +44,50 @@ services:
     restart: always
     networks:
       - WeKnora-network-dev
+
+  # BI 分支的後端：go run ./cmd/server，倉庫掛在 /app。
+  # 之前是手動 docker run 起來的，沒有 compose 管理，重開機不會回來。
+  bi-server:
+    image: weknora-bi-server:cache
+    container_name: weknora-bi-server
+    working_dir: /app
+    command: go run ./cmd/server
+    volumes:
+      - .:/app
+    ports:
+      - "${BI_SERVER_PORT:-18099}:8080"
+    environment:
+      GIN_MODE: release
+      DB_DRIVER: postgres
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${BI_DB_NAME:-weknora_bi_test}
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: 0
+      REDIS_PREFIX: "stream:"
+      # 這個 key 解開 weknora_bi_test 裡既有的加密欄位（含 MCP token），換掉會讀不到。
+      SYSTEM_AES_KEY: ${BI_SYSTEM_AES_KEY:-e0ff7dd3bcdad92799eb698c087f8a19}
+      CHATBI_ENABLED: "true"
+      SSRF_WHITELIST_EXTRA: host.docker.internal
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_OPTIONAL: "true"
+      GOMODCACHE: /go/pkg/mod
+      GOCACHE: /tmp/gocache
+      GOPATH: /go
+      GOTOOLCHAIN: local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - WeKnora-network-dev
+    restart: unless-stopped
 
   # See docker-compose.yml searxng-init for rationale (avoid in-place rewrite of
   # the repo-tracked settings.yml by the searxng entrypoint).
@@ -582,18 +636,34 @@ services:
 
 networks:
   WeKnora-network-dev:
+    # 钉住名字：project 改名后网络名保持不变，手动 docker run 起�� app
+    # （--network weknora_WeKnora-network-dev）才连得到这里的 postgres/redis。
+    name: weknora_WeKnora-network-dev
     driver: bridge
 
 volumes:
+  # 钉住名字：project 改名后仍然复用同一批数据，不会变成空的 volume。
   postgres-data-dev:
+    name: weknora_postgres-data-dev
   redis_data_dev:
+    name: weknora_redis_data_dev
   minio_data_dev:
+    name: weknora_minio_data_dev
   neo4j-data-dev:
+    name: weknora_neo4j-data-dev
   qdrant_data_dev:
+    name: weknora_qdrant_data_dev
   opensearch_data_dev:
+    name: weknora_opensearch_data_dev
   milvus_data_dev:
+    name: weknora_milvus_data_dev
   docreader-tmp-dev:
+    name: weknora_docreader-tmp-dev
   langfuse_clickhouse_data_dev:
+    name: weknora_langfuse_clickhouse_data_dev
   langfuse_clickhouse_logs_dev:
+    name: weknora_langfuse_clickhouse_logs_dev
   langfuse_minio_data_dev:
+    name: weknora_langfuse_minio_data_dev
   searxng_config_dev:
+    name: weknora_searxng_config_dev

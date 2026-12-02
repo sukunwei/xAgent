@@ -4,10 +4,28 @@
     <div v-if="chartType !== 'table'" class="chart-container">
       <!-- A single number is shown as a number, not as a chart. -->
       <div v-if="chartType === 'kpi'" class="kpi-value">
-        <span class="kpi-number">{{ kpiText }}</span>
+        <span class="kpi-number" :title="t('chat.biRawValue')" @click="toggleRawValue">
+          {{ kpiText }}
+        </span>
         <span v-if="chartSpec?.y_label" class="kpi-label">{{ chartSpec.y_label }}</span>
+        <span v-if="chartSpec?.value_unit" class="kpi-unit">{{ chartSpec.value_unit }}</span>
       </div>
-      <div v-else-if="chartData" ref="chartElement" class="chart-canvas"></div>
+      <template v-else-if="chartData">
+        <div ref="chartElement" class="chart-canvas"></div>
+        <div class="chart-actions">
+          <t-button size="small" variant="text" @click="exportChart">
+            {{ t('chat.biExportImage') }}
+          </t-button>
+        </div>
+      </template>
+    </div>
+
+    <!-- The conditions the query looked at. -->
+    <div v-if="filters.length > 0" class="bi-filters">
+      <span class="bi-filters-label">{{ t('chat.biFilters') }}</span>
+      <span v-for="(filter, index) in filters" :key="index" class="bi-filter">
+        {{ filter.label }}：{{ filter.value }}
+      </span>
     </div>
 
     <!-- The rows. -->
@@ -56,7 +74,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import {
   GridComponent,
   LegendComponent,
@@ -65,11 +83,19 @@ import {
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { BiQueryData } from '@/types/tool-results';
-import { chartSeries, kpiValue, resolveChartType } from './biChart';
+import {
+  chartSeries,
+  formatCompactCN,
+  formatValueByFormat,
+  kpiValue,
+  parseValueFormat,
+  resolveChartType
+} from './biChart';
 
 echarts.use([
   BarChart,
   LineChart,
+  PieChart,
   GridComponent,
   LegendComponent,
   TitleComponent,
@@ -93,7 +119,10 @@ const columns = computed<string[]>(() => props.data?.columns ?? []);
 const rows = computed<any[][]>(() => props.data?.rows ?? []);
 const hasRows = computed(() => rows.value.length > 0);
 const warnings = computed<string[]>(() => props.data?.warnings ?? []);
-const chartType = computed(() => resolveChartType(props.data?.chart));
+// The chart to draw: the recommendation, refined by the shape of the data.
+const chartType = computed(() =>
+  resolveChartType(chartSpec.value, columns.value, rows.value)
+);
 // The chart the backend recommended, if there is one.
 const chartSpec = computed(() => props.data?.chart);
 // The series of the chart, or nothing when the chart cannot be drawn.
@@ -103,12 +132,49 @@ const chartSpec = computed(() => props.data?.chart);
 const chartData = computed(() =>
   chartSeries(chartSpec.value, columns.value, rows.value, formatValue)
 );
+// The conditions the query used.
+const filters = computed(() => chartSpec.value?.filters ?? []);
+// The number format of the metric, read from the pattern it carries.
+const valueFormat = computed(() => parseValueFormat(chartSpec.value?.value_format));
+// Whether the number card shows the raw value instead of the formatted one.
+const showRawValue = ref(false);
 const hasDetails = computed(() => Boolean(props.data?.s2sql || props.data?.sql));
 
 const kpiText = computed(() => {
   const value = kpiValue(chartSpec.value, columns.value, rows.value);
-  return value === undefined ? '' : formatValue(value);
+  if (value === undefined) {
+    return '';
+  }
+  if (showRawValue.value) {
+    return formatValue(value);
+  }
+  return formatValueByFormat(value, valueFormat.value, chartSpec.value?.value_unit);
 });
+
+// toggleRawValue switches the number card between the formatted number and
+// the raw value.
+const toggleRawValue = () => {
+  showRawValue.value = !showRawValue.value;
+};
+
+// exportChart saves the chart as a PNG.
+//
+// The background is white on purpose: the picture goes into a document, not
+// into the dark interface.
+const exportChart = () => {
+  if (!chart) {
+    return;
+  }
+  const url = chart.getConnectedDataURL({
+    type: 'png',
+    pixelRatio: 2,
+    backgroundColor: '#fff'
+  });
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${chartSpec.value?.y_label || 'chart'}.png`;
+  link.click();
+};
 
 const formatValue = (value: any): string => {
   if (value === null || value === undefined) {
@@ -136,20 +202,58 @@ const drawChart = async () => {
   if (!chart) {
     chart = echarts.init(chartElement.value);
   }
+  const isPie = series.type === 'pie';
   chart.setOption({
-    tooltip: { trigger: 'axis' },
-    grid: { left: 48, right: 16, top: 24, bottom: 40 },
-    xAxis: { type: 'category', data: series.labels },
-    yAxis: { type: 'value' },
+    // The legend toggles a series: clicking one takes it off the chart.
+    //
+    // The items are the series themselves — the metric for a line or a bar,
+    // the slices for a pie. Listing the horizontal axis' values here would
+    // give a legend of categories, and a category is not a series that can
+    // be switched off.
+    legend: {
+      type: 'scroll',
+      selectedMode: true,
+      data: isPie ? series.labels : series.name ? [series.name] : []
+    },
+    tooltip: {
+      trigger: isPie ? 'item' : 'axis',
+      formatter: (params: any) => tooltipText(params, series)
+    },
+    ...(isPie
+      ? {}
+      : { grid: { left: 48, right: 16, top: 24, bottom: 60 } }),
+    ...(isPie
+      ? {}
+      : {
+          xAxis: { type: 'category', data: series.labels },
+          yAxis: { type: 'value' }
+        }),
     series: [
       {
         name: series.name,
         type: series.type,
-        data: series.data,
-        smooth: true
+        data: isPie
+          ? series.labels.map((label, index) => ({
+              name: label,
+              value: series.data[index]
+            }))
+          : series.data,
+        ...(isPie ? { radius: ['40%', '70%'], avoidLabelOverlap: false } : { smooth: true })
       }
     ]
   });
+};
+
+// tooltipText writes the value of a data point the way the metric means it.
+//
+// The chart shows the number in the metric's own format, so a share reads as
+// a percentage and an amount reads with its unit.
+const tooltipText = (params: any, series: { labels: string[]; data: number[] }) => {
+  const index = Array.isArray(params) ? params[0]?.dataIndex : params?.dataIndex;
+  const value = index !== undefined ? series.data[index] : params?.value;
+  const name = Array.isArray(params) ? params[0]?.axisValue : params?.name;
+  const formatted = formatValueByFormat(value, valueFormat.value, chartSpec.value?.value_unit);
+  return name ? `${name}: ${formatted}` : formatted;
 };
 
 const resizeChart = () => {
@@ -194,6 +298,33 @@ watch(
   height: 260px;
 }
 
+.chart-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.bi-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 12px;
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
+}
+
+.bi-filters-label {
+  font-weight: 600;
+  color: var(--td-text-color-primary);
+}
+
+.bi-filter {
+  padding: 2px 8px;
+  border-radius: var(--app-radius-xs);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
 .kpi-value {
   display: flex;
   flex-direction: column;
@@ -206,6 +337,12 @@ watch(
   font-size: 32px;
   font-weight: 600;
   color: var(--td-brand-color);
+  cursor: pointer;
+}
+
+.kpi-unit {
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
 }
 
 .kpi-label {
