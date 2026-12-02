@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -459,6 +461,81 @@ func timeRangeOfCondition(
 		}, true, nil
 	}
 	return TimeRange{}, false, nil
+}
+
+// mergeFilters adds the conditions the caller stated outside the question.
+//
+// The filters arrive as a map of "what the user said" to a value. The name is
+// resolved against the candidate set the same way a field in the query is, so
+// a filter may name a dimension by its display name. The condition joins the
+// plan before the checks run, so the value goes through the value map like
+// every other value.
+func mergeFilters(plan *SemanticPlan, candidates *Candidates, filters map[string]any) error {
+	if len(filters) == 0 {
+		return nil
+	}
+	index := buildAliasIndex(candidates)
+	for _, key := range sortedFilterKeys(filters) {
+		resolved, ok := index[normalizeTerm(key)]
+		if !ok || candidates.DimensionByName(resolved) == nil {
+			return NewClarifyError(
+				fmt.Sprintf("篩選條件「%s」不是可用的維度，請確認名稱或改用維度的正式名稱。", key),
+				candidates.ElementNames(),
+				"篩選條件 "+key+" 不是維度",
+			)
+		}
+		literal, err := literalOf(filters[key])
+		if err != nil {
+			return NewClarifyError(
+				fmt.Sprintf("篩選條件「%s」的值我讀不懂，請換一個值。", key),
+				nil,
+				"篩選條件 "+key+" 的值不合法",
+			)
+		}
+		plan.Where = append(plan.Where, &PlanCondition{
+			Op:        OpAnd,
+			Dimension: resolved,
+			Values:    []PlanLiteral{literal},
+		})
+	}
+	return nil
+}
+
+// literalOf turns a filter value into a literal.
+func literalOf(value any) (PlanLiteral, error) {
+	switch typed := value.(type) {
+	case nil:
+		return PlanLiteral{}, fmt.Errorf("value is empty")
+	case string:
+		if typed == "" {
+			return PlanLiteral{}, fmt.Errorf("value is empty")
+		}
+		return PlanLiteral{Kind: LiteralString, Value: typed}, nil
+	case bool:
+		return PlanLiteral{Kind: LiteralBool, Value: strconv.FormatBool(typed)}, nil
+	case float64:
+		return PlanLiteral{Kind: LiteralNumber, Value: strconv.FormatFloat(typed, 'f', -1, 64)}, nil
+	case float32:
+		return PlanLiteral{Kind: LiteralNumber, Value: strconv.FormatFloat(float64(typed), 'f', -1, 32)}, nil
+	case int:
+		return PlanLiteral{Kind: LiteralNumber, Value: strconv.Itoa(typed)}, nil
+	case int64:
+		return PlanLiteral{Kind: LiteralNumber, Value: strconv.FormatInt(typed, 10)}, nil
+	case json.Number:
+		return PlanLiteral{Kind: LiteralNumber, Value: typed.String()}, nil
+	default:
+		return PlanLiteral{}, fmt.Errorf("unsupported value")
+	}
+}
+
+// sortedFilterKeys returns the filter keys in a stable order.
+func sortedFilterKeys(filters map[string]any) []string {
+	keys := make([]string, 0, len(filters))
+	for key := range filters {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // ensureGroupBy adds the selected dimensions that are missing from the group

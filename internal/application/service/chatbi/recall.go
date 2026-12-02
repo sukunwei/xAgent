@@ -78,6 +78,30 @@ type RecallRequest struct {
 	DatasetID string
 }
 
+// ratioKeywords are the ways a question asks for a comparison with another
+// period.
+//
+// The MVP does not compute them: a comparison over a period is answered with
+// the current number only, and a wrong comparison is a wrong number with a
+// very convincing shape. A question that asks for one is therefore answered
+// with a clarification, not with a number.
+var ratioKeywords = []string{
+	"同比", "环比", "環比", "年增", "月增", "較去年", "比去年", "較上月", "比上月",
+	"yoy", "mom", "qoq", "同比增長", "環比增長", "成長率", "增长",
+}
+
+// asksForRatio reports whether the question asks for a comparison with
+// another period.
+func asksForRatio(question string) bool {
+	normalized := normalizeTerm(question)
+	for _, keyword := range ratioKeywords {
+		if strings.Contains(normalized, normalizeTerm(keyword)) {
+			return true
+		}
+	}
+	return false
+}
+
 // RecallResult is what the recall step found.
 type RecallResult struct {
 	// Candidates are the elements the question may use.
@@ -103,6 +127,14 @@ func (s *ChatBIService) Recall(ctx context.Context, request RecallRequest) (*Rec
 	if len(datasets) == 0 {
 		return nil, NewClarifyError(
 			"目前這個工作區還沒有語意模型，請先建立一個再問數。", nil, "沒有語意模型")
+	}
+
+	if asksForRatio(request.Question) {
+		return nil, NewClarifyError(
+			"本期只回答本期的數字，還不能算同比或環比；你要的話我可以先給你本期的數字。",
+			nil,
+			"問題要求同比或環比",
+		)
 	}
 
 	elements, err := s.loadElements(ctx, request.TenantID, datasets)

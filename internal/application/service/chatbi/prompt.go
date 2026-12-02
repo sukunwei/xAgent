@@ -115,13 +115,3 @@ func sortedDimensions(dimensions []*types.BiDimension) []*types.BiDimension {
 	})
 	return sorted
 }
-
-// sortedFilterKeys returns the filter keys in a stable order.
-func sortedFilterKeys(filters map[string]any) []string {
-	keys := make([]string, 0, len(filters))
-	for key := range filters {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}

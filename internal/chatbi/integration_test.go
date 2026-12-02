@@ -3,6 +3,7 @@ package chatbi_test
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/service/chatbi"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -110,6 +112,23 @@ INSERT INTO orders (region_code, channel, amount, status, created_at) VALUES
 	require.Equal(t, "north", outcome.Rows[0][0])
 	require.Equal(t, "3000", numericText(t, outcome.Rows[0][1]),
 		"the scope of the metric keeps the pending order out")
+}
+
+// The tool payload carries the display type the front end dispatches on.
+func TestTheToolPayloadCarriesTheDisplayType(t *testing.T) {
+	service, _, _ := biTestService(t, "")
+	tool := tools.NewBIQueryTool(service, "session-1", nil)
+
+	result, err := tool.Execute(context.Background(), json.RawMessage(
+		`{"question": "營收是多少"}`))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+
+	require.Equal(t, "bi_query", result.Data["display_type"])
+	require.Equal(t, "clarify", result.Data["status"])
+	require.NotEmpty(t, result.Output, "a clarification asks the user something")
+	require.NotContains(t, result.Data, "rows", "a clarification carries no rows")
+	require.Contains(t, result.Data, "candidates")
 }
 
 // The clarification payload has no rows and asks the user something.

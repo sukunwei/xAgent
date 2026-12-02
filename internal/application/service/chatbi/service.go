@@ -277,6 +277,13 @@ func (s *ChatBIService) Plan(ctx context.Context, request QueryRequest) (*PlanOu
 			"語意查詢語法不合法: "+err.Error())
 	}
 
+	// The conditions the caller stated outside the question join the plan
+	// before the checks run, so they are checked and value-mapped like the
+	// ones the model wrote.
+	if err := mergeFilters(plan, candidates, request.Filters); err != nil {
+		return nil, err
+	}
+
 	// S3: check the plan against the semantic model.
 	corrected, warnings, err := CorrectPlan(plan, candidates, s2sql)
 	if err != nil {
