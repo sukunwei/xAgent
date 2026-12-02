@@ -3,6 +3,8 @@ package chatbi_test
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -80,4 +82,20 @@ func TestTheIndexOfAnotherModelIsReportedAsStale(t *testing.T) {
 	stale, err = reporter.HasStaleIndex(ctx, 4242)
 	require.NoError(t, err)
 	require.False(t, stale)
+}
+
+// The migration does not fix the vector dimension.
+//
+// The dimension follows the tenant's embedding model, so a constant in the
+// migration would be wrong for every tenant that does not use that model.
+func TestTheMigrationDoesNotFixTheVectorDimension(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join(
+		repoRoot(t), "migrations", "bi", "000002_bi_element_embedding.up.sql"))
+	require.NoError(t, err)
+
+	text := strings.ToLower(string(source))
+	require.NotContains(t, text, "using hnsw",
+		"the vector index is built when the index is written, not by the migration")
+	require.Contains(t, text, "chinese_lindera",
+		"the keyword index uses the tokenizer the knowledge embeddings use")
 }
