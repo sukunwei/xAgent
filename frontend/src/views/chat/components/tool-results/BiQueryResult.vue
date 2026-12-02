@@ -7,7 +7,7 @@
         <span class="kpi-number">{{ kpiText }}</span>
         <span v-if="chartSpec?.y_label" class="kpi-label">{{ chartSpec.y_label }}</span>
       </div>
-      <div v-else ref="chartElement" class="chart-canvas"></div>
+      <div v-else-if="chartData" ref="chartElement" class="chart-canvas"></div>
     </div>
 
     <!-- The rows. -->
@@ -96,10 +96,17 @@ const warnings = computed<string[]>(() => props.data?.warnings ?? []);
 const chartType = computed(() => resolveChartType(props.data?.chart));
 // The chart the backend recommended, if there is one.
 const chartSpec = computed(() => props.data?.chart);
+// The series of the chart, or nothing when the chart cannot be drawn.
+//
+// The axes are named after the columns they read, so the columns of the
+// result decide where the labels and the values come from.
+const chartData = computed(() =>
+  chartSeries(chartSpec.value, columns.value, rows.value, formatValue)
+);
 const hasDetails = computed(() => Boolean(props.data?.s2sql || props.data?.sql));
 
 const kpiText = computed(() => {
-  const value = kpiValue(rows.value);
+  const value = kpiValue(chartSpec.value, columns.value, rows.value);
   return value === undefined ? '' : formatValue(value);
 });
 
@@ -119,25 +126,20 @@ const formatValue = (value: any): string => {
 // component never asks the server for more.
 const drawChart = async () => {
   await nextTick();
-  if (chartType.value !== 'line' && chartType.value !== 'bar') {
-    return;
-  }
-  if (!chartElement.value) {
+  const series = chartData.value;
+  if (!series || !chartElement.value) {
+    // The chart cannot be drawn: the table below is the result.
+    chart?.dispose();
+    chart = null;
     return;
   }
   if (!chart) {
     chart = echarts.init(chartElement.value);
   }
-  const labels = rows.value.map((row) => formatValue(row[0]));
-  const series = chartSeries(chartType.value, rows.value, labels);
-  if (!series) {
-    return;
-  }
-  series.name = props.data?.chart?.y_label || '';
   chart.setOption({
     tooltip: { trigger: 'axis' },
     grid: { left: 48, right: 16, top: 24, bottom: 40 },
-    xAxis: { type: 'category', data: labels },
+    xAxis: { type: 'category', data: series.labels },
     yAxis: { type: 'value' },
     series: [
       {

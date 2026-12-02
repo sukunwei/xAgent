@@ -145,6 +145,39 @@ INSERT INTO orders (region_code, channel, amount, status, created_at) VALUES
 		"the scope of the metric keeps the pending order out")
 }
 
+// The chart is a shape, not a picture.
+//
+// The front end draws the chart with its own chart component, so the backend
+// sends the type and the two axes, named after the columns they read. It
+// never sends an image.
+//
+// The axes are named rather than positional: the columns come back in the
+// order the language model wrote them, so a chart that read them by
+// position would draw the numbers as labels.
+func TestTheChartIsAShapeNamedAfterItsColumns(t *testing.T) {
+	service, _, _ := biTestService(t, "")
+	plan, err := service.Plan(context.Background(), chatbi.QueryRequest{
+		TenantID:  biTestTenantID,
+		Question:  "各地區的成交總額",
+		ChatModel: fixedChatModel{answer: "SELECT region, gmv GROUP BY region"},
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, "bar", plan.Chart.Type)
+	require.Equal(t, "region", plan.Chart.X, "the horizontal axis names a dimension")
+	require.Equal(t, "gmv", plan.Chart.Y, "the vertical axis names a metric")
+	require.NotEmpty(t, plan.Chart.XLabel)
+	require.NotEmpty(t, plan.Chart.YLabel)
+
+	// The chart travels as a shape: the payload holds the columns and the
+	// rows, and nothing that looks like an image.
+	encoded, err := json.Marshal(plan)
+	require.NoError(t, err)
+	for _, forbidden := range []string{`"image"`, `"png"`, `"svg"`, `"base64"`, `"chart_data"`} {
+		require.NotContains(t, string(encoded), forbidden, "the result must not carry "+forbidden)
+	}
+}
+
 // The tool payload carries the display type the front end dispatches on.
 func TestTheToolPayloadCarriesTheDisplayType(t *testing.T) {
 	service, _, _ := biTestService(t, "")
