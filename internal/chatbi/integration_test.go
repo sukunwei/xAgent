@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,8 +16,18 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/service/chatbi"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
+
+// datasetIDOf returns the id of the one dataset of the tenant.
+func datasetIDOf(t *testing.T, repo interfaces.BiSemanticLayerRepository) string {
+	t.Helper()
+	datasets, err := repo.ListDatasets(context.Background(), biTestTenantID)
+	require.NoError(t, err)
+	require.NotEmpty(t, datasets)
+	return datasets[0].ID
+}
 
 // numericText reads a number the database returned.
 //
@@ -53,7 +64,18 @@ func TestAQuestionReachesTheDatabase(t *testing.T) {
 		t.Skip("WEKNORA_BI_TEST_DSN is not set; skipping the database test")
 	}
 
-	pool, err := pgxpool.New(context.Background(), dsn)
+	// The test creates a business table and drops it again. It lives in a
+	// schema of its own so it cannot take a table that is in use.
+	schema := fmt.Sprintf("bi_integration_%d", time.Now().UnixNano()%100000)
+	admin, err := pgxpool.New(context.Background(), dsn)
+	require.NoError(t, err)
+	_, err = admin.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
+	require.NoError(t, err)
+	_, err = admin.Exec(context.Background(), "CREATE SCHEMA "+schema)
+	require.NoError(t, err)
+	admin.Close()
+
+	pool, err := pgxpool.New(context.Background(), dsn+" search_path="+schema+",public")
 	require.NoError(t, err)
 	defer pool.Close()
 
@@ -78,11 +100,12 @@ INSERT INTO orders (region_code, channel, amount, status, created_at) VALUES
 	require.NoError(t, err)
 	defer func() {
 		_, _ = pool.Exec(ctx, `DROP TABLE IF EXISTS orders`)
+		_, _ = pool.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
 	}()
 
 	service, repo, _ := biTestService(t, "")
 	// Point the datasource at the database of the test.
-	datasources, err := repo.ListDatasources(ctx, 1)
+	datasources, err := repo.ListDatasources(ctx, biTestTenantID)
 	require.NoError(t, err)
 	require.Len(t, datasources, 1)
 	datasource := datasources[0]
@@ -93,14 +116,22 @@ INSERT INTO orders (region_code, channel, amount, status, created_at) VALUES
 	datasource.PasswordEncrypted, err = secutils.EncryptAESGCM(
 		pool.Config().ConnConfig.Password, secutils.GetAESKey())
 	require.NoError(t, err)
-	datasource.AllowedSchemas = types.JSON(`["public"]`)
+	datasource.AllowedSchemas = types.JSON(`["` + schema + `"]`)
 	// The database of the test has no TLS.
 	datasource.SSLMode = "disable"
-	require.NoError(t, repo.UpdateDatasource(ctx, 1, datasource))
+	require.NoError(t, repo.UpdateDatasource(ctx, biTestTenantID, datasource))
+
+	// The business table lives in the scratch schema, so the semantic model
+	// has to point there.
+	dataset, err := repo.GetDataset(ctx, biTestTenantID, datasetIDOf(t, repo))
+	require.NoError(t, err)
+	require.NotNil(t, dataset)
+	dataset.SchemaName = schema
+	require.NoError(t, repo.UpdateDataset(ctx, biTestTenantID, dataset))
 
 	answer := "SELECT region, gmv WHERE region = 'north' GROUP BY region"
 	outcome, err := service.Query(ctx, chatbi.QueryRequest{
-		TenantID:  1,
+		TenantID:  biTestTenantID,
 		Question:  "華北區的成交總額",
 		ChatModel: fixedChatModel{answer: answer},
 	})
@@ -138,7 +169,7 @@ func TestAClarificationCarriesNoRows(t *testing.T) {
 	answer := "SELECT revenue FROM orders"
 
 	outcome, err := service.Query(context.Background(), chatbi.QueryRequest{
-		TenantID:  1,
+		TenantID:  biTestTenantID,
 		Question:  "營收是多少",
 		ChatModel: fixedChatModel{answer: answer},
 	})

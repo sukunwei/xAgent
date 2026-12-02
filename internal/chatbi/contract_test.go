@@ -130,11 +130,11 @@ func TestBIQueryIsRegisteredOnlyWithASemanticModel(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	available := service.Available(ctx, 1)
+	available := service.Available(ctx, biTestTenantID)
 	require.True(t, available, "a tenant with a semantic model can ask questions")
 
 	// A tenant without a semantic model cannot.
-	available = service.Available(ctx, 2)
+	available = service.Available(ctx, biTestTenantID+1)
 	require.False(t, available, "a tenant without a semantic model cannot ask questions")
 }
 
@@ -191,7 +191,7 @@ LIMIT 1000`,
 		t.Run(testCase.name, func(t *testing.T) {
 			service, _, _ := biTestService(t, testCase.answer)
 			plan, err := service.Plan(context.Background(), chatbi.QueryRequest{
-				TenantID:  1,
+				TenantID:  biTestTenantID,
 				Question:  testCase.question,
 				ChatModel: fixedChatModel{answer: testCase.answer},
 			})
@@ -287,6 +287,12 @@ func TestTheMigrationsHaveTheirOwnVersionTable(t *testing.T) {
 // The semantic model is the one of the design document: an order table with
 // a revenue metric, a refund metric, a derived metric and a region
 // dimension.
+// biTestTenantID is the tenant the fixture belongs to.
+//
+// It is not a real tenant: the fixture writes rows into the database, and a
+// test tenant keeps them apart from the data of a running installation.
+const biTestTenantID = 99001
+
 func biTestService(
 	t *testing.T, _ string,
 ) (*chatbi.ChatBIService, interfaces.BiSemanticLayerRepository, *gorm.DB) {
@@ -305,7 +311,7 @@ func biTestService(
 	ctx := context.Background()
 
 	datasource := &types.BiDatasource{
-		TenantID: 1, Name: "warehouse", Dialect: types.BiDialectPostgres,
+		TenantID: biTestTenantID, Name: "warehouse", Dialect: types.BiDialectPostgres,
 		Host: "db", Port: 5432, DbName: "shop", Username: "reader",
 		PasswordEncrypted: "enc:v1:x", SSLMode: "require",
 		AllowedSchemas: types.JSON(`["public"]`), Status: types.BiStatusActive,
@@ -313,7 +319,7 @@ func biTestService(
 	require.NoError(t, repo.CreateDatasource(ctx, datasource))
 
 	dataset := &types.BiDataset{
-		TenantID: 1, DatasourceID: datasource.ID, Name: "電商營收", BizName: "orders",
+		TenantID: biTestTenantID, DatasourceID: datasource.ID, Name: "電商營收", BizName: "orders",
 		ModelType: "table_query", PhysicalTable: "orders", SchemaName: "public",
 		PartitionTimeField: "created_at",
 		DefaultTimeRange:   types.JSON(`{"agg":{"start":"-30d","end":"now"}}`),
@@ -323,20 +329,20 @@ func biTestService(
 
 	metrics := []*types.BiMetric{
 		{
-			TenantID: 1, DatasetID: dataset.ID, Name: "成交總額", BizName: "gmv",
+			TenantID: biTestTenantID, DatasetID: dataset.ID, Name: "成交總額", BizName: "gmv",
 			MetricType: types.BiMetricTypeAtomic, DefineType: types.BiDefineTypeMeasure,
 			Agg: "SUM", Expr: "amount", FilterSQL: "status = 'PAID'", Unit: "元",
 			Alias: types.JSON(`["成交金額","銷售額"]`), RelateDimensions: types.JSON(`[]`),
 			Status: types.BiStatusActive,
 		},
 		{
-			TenantID: 1, DatasetID: dataset.ID, Name: "退款額", BizName: "refund_amount",
+			TenantID: biTestTenantID, DatasetID: dataset.ID, Name: "退款額", BizName: "refund_amount",
 			MetricType: types.BiMetricTypeAtomic, DefineType: types.BiDefineTypeMeasure,
 			Agg: "SUM", Expr: "refund", Alias: types.JSON(`[]`),
 			RelateDimensions: types.JSON(`[]`), Status: types.BiStatusActive,
 		},
 		{
-			TenantID: 1, DatasetID: dataset.ID, Name: "淨成交額", BizName: "net_gmv",
+			TenantID: biTestTenantID, DatasetID: dataset.ID, Name: "淨成交額", BizName: "net_gmv",
 			MetricType: types.BiMetricTypeDerived, DefineType: types.BiDefineTypeMetric,
 			Expr: "gmv - refund_amount", Alias: types.JSON(`[]`),
 			RelateDimensions: types.JSON(`[]`), Status: types.BiStatusActive,
@@ -350,14 +356,14 @@ func biTestService(
 
 	dimensions := []*types.BiDimension{
 		{
-			TenantID: 1, DatasetID: dataset.ID, Name: "銷售地區", BizName: "region",
+			TenantID: biTestTenantID, DatasetID: dataset.ID, Name: "銷售地區", BizName: "region",
 			DimType: types.BiDimTypeCategorical, SemanticType: types.BiSemanticTypeCategory,
 			Expr: "region_code", Alias: types.JSON(`["地區","區域"]`),
 			ValueMap:      types.JSON(`{"華北":["north","華北區"],"north":"north"}`),
 			DefaultValues: types.JSON(`[]`), Status: types.BiStatusActive,
 		},
 		{
-			TenantID: 1, DatasetID: dataset.ID, Name: "下單時間", BizName: "created_at",
+			TenantID: biTestTenantID, DatasetID: dataset.ID, Name: "下單時間", BizName: "created_at",
 			DimType: types.BiDimTypeTime, SemanticType: types.BiSemanticTypeDate,
 			Expr: "created_at", TimeGranularity: "month", Alias: types.JSON(`[]`),
 			ValueMap: types.JSON(`{}`), DefaultValues: types.JSON(`[]`),
