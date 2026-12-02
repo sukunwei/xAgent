@@ -4,7 +4,7 @@ export default {
     description: "セマンティックモデルを作ります。指標は数字の定義を、寸法は集計の切り口を持ちます。モデルはこれらの定義だけで集計します。",
     unavailable: "このデプロイではスマートBIが有効になっていません。管理者が CHATBI_ENABLED を設定して再起動してください。",
     embeddingMissing: "埋め込みモデルが未設定のため、セマンティックインデックスを作成できません。",
-    embeddingMissingHint: "「スペース設定 → 既定モデル」で埋め込みモデルを選び、戻ってインデックスを再作成してください。",
+    embeddingMissingHint: "「システム設定 → 既定構成」で埋め込みモデルを選び、戻ってインデックスを再作成してください。",
     tabs: {
       datasources: "データソース",
       datasets: "セマンティックモデル",

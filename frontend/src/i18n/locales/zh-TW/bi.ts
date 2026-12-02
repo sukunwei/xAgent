@@ -4,7 +4,7 @@ export default {
     description: "建立語意模型：用指標定義數字的口徑，用維度說明可分組的角度，問數時模型只會按這些定義取數。",
     unavailable: "此部署沒有開啟智慧問數，請管理員設定 CHATBI_ENABLED 後重啟服務。",
     embeddingMissing: "還沒有設定向量模型，語意索引無法建立。",
-    embeddingMissingHint: "請到「空間設定 → 預設模型」選擇一個向量模型（Embedding），再回來這裡重建索引。",
+    embeddingMissingHint: "請到「系統設定 → 預設配置」選擇一個向量模型（Embedding），再回來這裡重建索引。",
     tabs: {
       datasources: "資料來源",
       datasets: "語意模型",

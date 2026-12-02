@@ -4,7 +4,7 @@ export default {
     description: "시맨틱 모델을 만드세요. 지표는 숫자의 정의를, 차원은 그룹핑할 축을 정합니다. 모델은 이 정의만으로 조회합니다.",
     unavailable: "이 배포에서는 스마트 BI가 켜져 있지 않습니다. 관리자가 CHATBI_ENABLED를 설정하고 재시작하세요.",
     embeddingMissing: "임베딩 모델이 없어 시맨틱 인덱스를 만들 수 없습니다.",
-    embeddingMissingHint: "\"공간 설정 → 기본 모델\"에서 임베딩 모델을 고른 뒤 돌아와 인덱스를 다시 만드세요.",
+    embeddingMissingHint: "\"시스템 설정 → 기본 구성\"에서 임베딩 모델을 고른 뒤 돌아와 인덱스를 다시 만드세요.",
     tabs: {
       datasources: "데이터 소스",
       datasets: "시맨틱 모델",

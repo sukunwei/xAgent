@@ -288,9 +288,18 @@ const datasetOptions = computed(() =>
 
 const activeFields = computed<BiField[]>(() => (editing.value ? biFields[editing.value.entity] : []))
 
+// The entity of the form and the tab that lists it are named differently:
+// the tabs are plural, the entities are singular.
+const entityTabs: Record<BiEntity, string> = {
+  datasource: 'datasources',
+  dataset: 'datasets',
+  metric: 'metrics',
+  dimension: 'dimensions'
+}
+
 const dialogTitle = computed(() => {
   if (!editing.value) return t('bi.title')
-  const name = t(`bi.tabs.${editing.value.entity}`)
+  const name = t(`bi.tabs.${entityTabs[editing.value.entity]}`)
   return editing.value.id ? t('bi.editEntity', { name }) : t('bi.addEntity', { name })
 })
 

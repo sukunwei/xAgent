@@ -4,7 +4,7 @@ export default {
     description: "Build a semantic model: metrics define what a number means, dimensions define the angles it can be grouped by. The model only ever queries through those definitions.",
     unavailable: "Chat BI is not enabled in this deployment. An administrator has to set CHATBI_ENABLED and restart the service.",
     embeddingMissing: "No embedding model is set, so the semantic index cannot be built.",
-    embeddingMissingHint: "Pick an embedding model under \"Space settings → Default models\", then come back and rebuild the index.",
+    embeddingMissingHint: "Pick an embedding model under \"System settings → Default configuration\", then come back and rebuild the index.",
     tabs: {
       datasources: "Datasources",
       datasets: "Semantic models",

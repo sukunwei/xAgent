@@ -45,6 +45,16 @@ test('the datasource password is never read back into the form', () => {
   assert.ok(page.includes("delete source.password"))
 })
 
+// The dialog names the entity it edits.
+//
+// The form edits one entity at a time, and the tabs are plural while the
+// entities are singular: a mismatch shows the raw key in the title.
+test('the dialog names the entity it edits', () => {
+  assert.ok(page.includes('entityTabs'))
+  assert.ok(page.includes('bi.editEntity'))
+  assert.ok(page.includes('bi.addEntity'))
+})
+
 // The page tells the administrator when the workspace has no embedding
 // model, because without one the semantic index cannot be built.
 test('the page reports a missing embedding model', () => {

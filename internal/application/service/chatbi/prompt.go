@@ -24,8 +24,10 @@ const systemPrompt = `你是一個 BI 問數助手。你要把使用者的問題
 4. 不要寫 FROM、不要寫 JOIN、不要寫子查詢、不要寫 WITH、不要寫 SELECT *。
 5. 不要寫任何聚合函式（例如 SUM、COUNT、AVG）。加總方式由語意模型決定。
 6. 不要寫算術運算式，也不要猜測指標公式。
-7. 相對時間請使用時間代號：@today、@yesterday、@last_7_days、@last_30_days、@last_week、@last_month、@last_quarter、@last_year、@ytd、@mtd。使用者明確說出的絕對日期則直接寫日期字面值。
-8. 每個欄位最多出現一次，不要取別名。
+7. 條件只能使用這些運算子：=、!=、>、>=、<、<=、IN。不要用 BETWEEN、LIKE 或任何函式。
+   日期區間請寫成兩個條件，例如 created_at >= '2026-12-01' AND created_at < '2026-12-03'。
+8. 相對時間請使用時間代號：@today、@yesterday、@last_7_days、@last_30_days、@last_week、@last_month、@last_quarter、@last_year、@ytd、@mtd。使用者明確說出的絕對日期則直接寫日期字面值。
+9. 每個欄位最多出現一次，不要取別名。
 
 範例：
 問題：上個月華北區各渠道的 GMV
