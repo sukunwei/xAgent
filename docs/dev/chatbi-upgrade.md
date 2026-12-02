@@ -117,6 +117,22 @@ go test ./internal/chatbi/...
 | 前端 | 卡片元件失效 | 退回原始輸出文字 |
 | 前端 | label map 缺 `bi_query` | 顯示原始工具名 |
 
+## 推送與上游的關係
+
+| remote | 倉庫 | 用途 |
+|---|---|---|
+| `origin` | `sukunwei/xAgent` | 唯一的推送目標。所有分支都推這裡。 |
+| `upstream` | `Tencent/WeKnora` | 只讀取（fetch）。**不推送。** |
+
+本地已把 `upstream` 的推送位址設成 `DISABLED`：
+
+```bash
+git remote set-url --push upstream DISABLED
+```
+
+因此 `git push upstream ...` 會直接失敗，而 `git fetch upstream` 照常可用——
+升級流程（合併上游、跑契約測試）不受影響。
+
 ## 升級流程
 
 ```bash
