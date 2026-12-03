@@ -448,7 +448,7 @@ func clarifyOutcome(err error, started time.Time) *Outcome {
 // summarize writes the sentence that tells the user what came back.
 func summarize(outcome *Outcome, candidates *Candidates) string {
 	if len(outcome.Rows) == 0 {
-		return "這次查詢沒有符合的資料。"
+		return "這次查詢沒有符合的資料。" + chartShownNote
 	}
 	metricName := ""
 	if len(candidates.Metrics) > 0 {
@@ -466,8 +466,18 @@ func summarize(outcome *Outcome, candidates *Candidates) string {
 		parts = append(parts, "依 "+strings.Join(names, "、"))
 	}
 	parts = append(parts, fmt.Sprintf("共 %d 筆", len(outcome.Rows)))
-	return strings.Join(parts, "，") + "。"
+	return strings.Join(parts, "，") + "。" + chartShownNote
 }
+
+// chartShownNote tells the model that the picture already exists.
+//
+// The model only sees this text: it never sees the chart the front end
+// draws. Without the note it concludes the tool returned plain rows, draws
+// its own chart (Mermaid or ASCII bars) and tells the user it cannot produce
+// an image — while the interface is showing exactly that image right there.
+const chartShownNote = "\n（介面已把這次結果畫成圖表與表格，直接顯示在對話中。回答時只說明結論並引用畫面上的圖表，" +
+	"不要自行用 Mermaid、純文字或 markdown 表格重畫資料，也不要說無法產出圖檔。）"
+
 
 // extractSQL pulls the statement out of a model answer.
 //

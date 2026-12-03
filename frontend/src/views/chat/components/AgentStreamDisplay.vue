@@ -281,7 +281,7 @@
                     <div v-if="isEventExpanded(event.tool_call_id) && !event.pending && hasExpandableResults(event)"
                     class="action-details">
                     <BrowserToolDetails v-if="event.tool_name === 'local_browser'" :event="event" />
-                    <div v-else-if="resolveToolDisplayType(event)" class="tool-result-wrapper">
+                    <div v-else-if="resolveToolDisplayType(event) && !isPromotedResult(event)" class="tool-result-wrapper">
                       <ToolResultRenderer :display-type="resolveToolDisplayType(event)" :tool-data="event.tool_data"
                         :output="toolResultOutput(event)" :arguments="event.arguments" :success="event.success" />
                     </div>
@@ -352,6 +352,13 @@
             </div>
           </div>
         </div>
+      </div>
+      <!-- A question-answering result is the picture of the answer, not a step
+           of the work: it is shown in the conversation itself, so the user
+           sees the chart without opening the collapsed tool tree. -->
+      <div v-for="event in promotedResults" :key="'promoted-' + getEventKey(event)" class="promoted-result">
+        <ToolResultRenderer :display-type="resolveToolDisplayType(event)!" :tool-data="event.tool_data"
+          :output="toolResultOutput(event)" :arguments="event.arguments" :success="event.success" />
       </div>
       <template v-for="(event, index) in timelineEvents" :key="getEventKey(event, index)">
         <div v-if="event && event.type && !foldedStepKeys.has(getEventKey(event, index))" class="event-item" :class="{
@@ -693,7 +700,7 @@
                 <div v-if="isEventExpanded(event.tool_call_id) && !event.pending && hasExpandableResults(event)"
                   class="action-details">
                   <BrowserToolDetails v-if="event.tool_name === 'local_browser'" :event="event" />
-                    <div v-else-if="resolveToolDisplayType(event)" class="tool-result-wrapper">
+                    <div v-else-if="resolveToolDisplayType(event) && !isPromotedResult(event)" class="tool-result-wrapper">
                     <ToolResultRenderer :display-type="resolveToolDisplayType(event)" :tool-data="event.tool_data"
                       :output="toolResultOutput(event)" :arguments="event.arguments" :success="event.success" />
                   </div>
@@ -2345,6 +2352,19 @@ const intermediateEvents = computed(() => {
 // answer follows, so tool activity remains the primary structure.
 const visibleIntermediateEvents = computed(() => attachReasoningToTools(intermediateEvents.value, canAttachReasoning));
 
+// The result of a question-answering tool is the answer's picture.
+//
+// It is not a step of the work: burying it in the collapsed tool tree makes
+// the user believe the agent has no chart, so it is lifted into the
+// conversation and rendered there — once.
+const isPromotedResult = (event: any): boolean =>
+  resolveToolDisplayType(event) === 'bi_query' && event?.pending !== true && event?.success !== false;
+
+// The promoted results, in the order the tool produced them.
+const promotedResults = computed(() =>
+  visibleIntermediateEvents.value.filter((event: any) => isPromotedResult(event))
+);
+
 // A thought still streaming or held open by the reader keeps its own row.
 const canAttachReasoning = (event: any): boolean =>
   event.thinking !== true && !isThinkingActive(event.event_id) && !isEventExpanded(event.event_id);
@@ -3603,6 +3623,12 @@ const handleAddToKnowledge = (answerEvent: any) => {
 .tree-container {
   margin: 0 0 16px;
   position: relative;
+}
+
+// The lifted result of a question-answering tool: it reads as part of the
+// answer, so it gets the answer's spacing rather than the steps' spacing.
+.promoted-result {
+  margin: 0 0 16px;
 }
 
 .tree-root {

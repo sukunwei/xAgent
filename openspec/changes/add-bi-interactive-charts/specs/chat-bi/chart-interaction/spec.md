@@ -137,3 +137,17 @@
 
 - **WHEN** 查詢沒有任何維度條件
 - **THEN** 卡片 SHALL NOT 顯示條件區塊
+
+### Requirement: 圖表結果顯示在對話中
+
+問數的結果卡片 SHALL 顯示在對話裡（與模型的回答同一層），SHALL NOT 只留在「思考過程」的工具呼叫樹中——使用者不展開任何步驟就看得見圖表。服務端 SHALL 在工具結果裡說明圖表已經畫在介面上；模型 SHALL NOT 自行用 Mermaid、純文字圖或 markdown 表格重畫資料，SHALL NOT 說無法產出圖檔。
+
+#### Scenario: 不展開步驟就看得到圖表
+
+- **WHEN** 問數工具回傳了結果
+- **THEN** 圖表卡片 SHALL 顯示在對話中，SHALL NOT 需要展開工具呼叫才看得見
+
+#### Scenario: 模型不再自己畫圖
+
+- **WHEN** 模型收到問數工具的結果
+- **THEN** 工具結果 SHALL 說明圖表已顯示在介面上，模型的回答 SHALL NOT 另畫 Mermaid 或純文字圖
