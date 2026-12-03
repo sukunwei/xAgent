@@ -167,6 +167,21 @@ test('the number card compacts a large number', () => {
   assert.equal(formatCompactCN(999), '999')
 })
 
+// The card itself has to use it: a helper nobody calls compacts nothing.
+test('the number card really shows the compact number', () => {
+  const card = component.slice(
+    component.indexOf('const kpiText'),
+    component.indexOf('const kpiText') + 900
+  )
+  assert.ok(card.includes('formatCompactCN'), 'the card compacts a large number')
+  assert.ok(
+    card.includes('>= 10000'),
+    'the card switches to the compact form at one wan'
+  )
+  // The raw value is the untouched one, so the toggle still shows it.
+  assert.ok(card.includes('formatValue(value)'), 'the raw value is untouched')
+})
+
 // The number of a single-value result is the named metric.
 test('the number of a single-value result is the named metric', () => {
   assert.equal(kpiValue({ y: 'gmv', type: 'kpi' }, ['gmv', 'created_at'], [[500, '2026-12-01']]), 500)

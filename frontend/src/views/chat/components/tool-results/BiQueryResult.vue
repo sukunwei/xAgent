@@ -140,6 +140,11 @@ const valueFormat = computed(() => parseValueFormat(chartSpec.value?.value_forma
 const showRawValue = ref(false);
 const hasDetails = computed(() => Boolean(props.data?.s2sql || props.data?.sql));
 
+// The number on the card.
+//
+// A card is read at a glance: a large number reads as "1.3 萬" rather than
+// as thirteen thousand point zero zero. The exact value is one click away,
+// and the tooltip of the chart always keeps the precise number.
 const kpiText = computed(() => {
   const value = kpiValue(chartSpec.value, columns.value, rows.value);
   if (value === undefined) {
@@ -148,7 +153,13 @@ const kpiText = computed(() => {
   if (showRawValue.value) {
     return formatValue(value);
   }
-  return formatValueByFormat(value, valueFormat.value, chartSpec.value?.value_unit);
+  const unit = chartSpec.value?.value_unit;
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && Math.abs(numeric) >= 10000) {
+    const compact = formatCompactCN(numeric);
+    return unit ? `${compact} ${unit}` : compact;
+  }
+  return formatValueByFormat(value, valueFormat.value, unit);
 });
 
 // toggleRawValue switches the number card between the formatted number and
