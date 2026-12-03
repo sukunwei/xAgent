@@ -1,0 +1,2 @@
+[console_scripts]
+weknora-mcp-mysql = mcp_mysql.__main__:main

@@ -635,6 +635,7 @@ export default {
     }
   },
   menu: {
+    bi: "Chat BI",
     sessionInProgress: 'Диалог выполняется',
     sessionUnread: 'Новый ответ',
     knowledgeBase: 'База знаний',

@@ -1103,6 +1103,35 @@ services:
     profiles:
       - full
 
+  # Northwind MySQL 的唯讀 MCP 服務。
+  #
+  # 資料庫在 host 上（brew 安裝的 MySQL），因此容器用 host.docker.internal:3306
+  # 連過去；WeKnora 則透過 compose 網路直接呼叫 http://mcp-mysql:18086/mcp，
+  # 不繞 host。mcp-mysql 必須列在 SSRF_WHITELIST_EXTRA 裡。
+  mcp-mysql:
+    build:
+      context: ./mcp-mysql
+    image: weknora-mcp-mysql:local
+    container_name: WeKnora-mcp-mysql
+    ports:
+      - "${MCP_MYSQL_PORT:-18086}:18086"
+    environment:
+      - MYSQL_HOST=host.docker.internal
+      - MYSQL_PORT=${MYSQL_HOST_PORT:-3306}
+      - MYSQL_USER=${NORTHWIND_MYSQL_USER:-northwind_ro}
+      - MYSQL_PASSWORD=${NORTHWIND_MYSQL_PASSWORD:-}
+      - MYSQL_DATABASE=${NORTHWIND_MYSQL_DATABASE:-northwind}
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=18086
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
+      - MCP_MAX_ROWS=${MCP_MAX_ROWS:-100}
+      - MCP_QUERY_TIMEOUT_MS=${MCP_QUERY_TIMEOUT_MS:-30000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - WeKnora-network
+    restart: unless-stopped
+
 networks:
   WeKnora-network:
     driver: bridge

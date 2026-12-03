@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/attachment"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service/chatbi"
 	"github.com/Tencent/WeKnora/internal/background"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -241,6 +242,11 @@ type agentService struct {
 	// mcpRevalidator re-lists saved MCP tool directories that may be out of
 	// date. It is shared by every agent engine so its cooldown spans turns.
 	mcpRevalidator *tools.MCPDirectoryRevalidator
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// chatBIService 是二次開發的 Chat BI 服務。這個欄位屬於 Chat BI 模組，
+	// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	chatBIService *chatbi.ChatBIService
+	// ===== END WeKnora-ChatBI (二開) =====
 }
 
 // shellJobSource is the part of *ShellJobService the agent asks about
@@ -283,8 +289,14 @@ func NewAgentService(
 	operationDispatcher *operations.HandlerDispatcher,
 	customAgentService interfaces.CustomAgentService,
 	collaboration *AgentCollaboration,
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// Chat BI 問數服務。請勿在上游合併時刪除。
+	// 對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	chatBIService *chatbi.ChatBIService,
+	// ===== END WeKnora-ChatBI (二開) =====
 ) interfaces.AgentService {
 	svc := &agentService{
+		chatBIService:        chatBIService,
 		customAgentService:   customAgentService,
 		operationDispatcher:  operationDispatcher,
 		browserSkill:         browserSkill,
@@ -1512,6 +1524,19 @@ func (s *agentService) registerTools(
 		logger.Infof(ctx, "search_memory not registered: long-term memory is off for this request")
 	}
 
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// 問數是平台能力：只要該租戶有語意模型就能問，不需要再讓使用者勾一次。
+	// 先移除再依條件加回，讓過期的 allowlist 無法讓它活過開關被關掉的狀態。
+	// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	allowedTools = withoutString(allowedTools, tools.ToolBIQuery)
+	biTenantID, _ := types.TenantIDFromContext(ctx)
+	if s.chatBIService != nil && s.chatBIService.Available(ctx, biTenantID) {
+		allowedTools = append(allowedTools, tools.ToolBIQuery)
+	} else {
+		logger.Infof(ctx, "bi_query not registered: no semantic model is available for this tenant")
+	}
+	// ===== END WeKnora-ChatBI (二開) =====
+
 	// Tool capability sets — used by the hard safety nets below to drop tools
 	// whose runtime prerequisite (a matching KB surface) is missing.
 	//
@@ -1639,6 +1664,14 @@ func (s *agentService) registerTools(
 			toolToRegister = tools.NewSearchMemoryTool(s.memoryService)
 		case tools.ToolDatabaseQuery:
 			toolToRegister = tools.NewDatabaseQueryTool(s.db, config.SearchTargets)
+		// ===== BEGIN WeKnora-ChatBI (二開) =====
+		// 問數工具。請勿在上游合併時刪除；若上游重構了工具註冊機制，
+		// 請一併更新 internal/chatbi/contract_test.go。
+		// 對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+		case tools.ToolBIQuery:
+			toolToRegister = tools.NewBIQueryTool(s.chatBIService, sessionID, chatModel)
+			logger.Infof(ctx, "Registered bi_query tool for session: %s", sessionID)
+		// ===== END WeKnora-ChatBI (二開) =====
 		case tools.ToolWebSearch:
 			toolToRegister = tools.NewWebSearchTool(webClient, config.WebSearchMaxResults)
 			logger.Infof(ctx, "Registered web_search tool for session: %s, maxResults: %d, providerID: %s", sessionID, config.WebSearchMaxResults, config.WebSearchProviderID)

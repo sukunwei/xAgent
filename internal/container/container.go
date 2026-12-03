@@ -54,6 +54,7 @@ import (
 	weaviateRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/weaviate"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
+	"github.com/Tencent/WeKnora/internal/application/service/chatbi"
 	"github.com/Tencent/WeKnora/internal/application/service/credential"
 	"github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/application/service/memory"
@@ -78,6 +79,7 @@ import (
 	yuqueConnector "github.com/Tencent/WeKnora/internal/datasource/connector/yuque"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/handler"
+	bihandler "github.com/Tencent/WeKnora/internal/handler/bi"
 	"github.com/Tencent/WeKnora/internal/handler/session"
 	imPkg "github.com/Tencent/WeKnora/internal/im"
 	"github.com/Tencent/WeKnora/internal/im/dingtalk"
@@ -188,6 +190,13 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewMCPServiceRepository))
 	must(container.Provide(repository.NewMCPToolApprovalRepository))
 	must(container.Provide(repository.NewAgentPromptRepository))
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// Chat BI 的語意層儲存與服務。這個 provider 屬於二次開發的 Chat BI 模組，
+	// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	must(container.Provide(repository.NewBiSemanticLayerRepository))
+	must(container.Provide(chatbi.NewChatBIService))
+	must(container.Provide(bihandler.NewHandler))
+	// ===== END WeKnora-ChatBI (二開) =====
 	must(container.Provide(repository.NewAgentGrantRepository))
 	must(container.Provide(repository.NewCredentialVaultRepository))
 	must(container.Provide(repository.NewAgentRunSuspensionRepository))
@@ -1136,6 +1145,13 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 				"Continuing with application startup. Please run migrations manually if needed.",
 			)
 		}
+
+		// ===== BEGIN WeKnora-ChatBI (二開) =====
+		// Chat BI 有自己的遷移目錄與版本序號（migrations/bi），不與上游共用。
+		// 這裡套用它們並偵測部署是否支援問數；不支援時模組停用，其餘功能不受影響。
+		// 對應設計文件：docs/dev/chat-bi-design.md §6.2
+		chatbi.Setup(context.Background(), db)
+		// ===== END WeKnora-ChatBI (二開) =====
 
 		// Post-migration: resolve __pending_env__ storage provider markers for historical KBs.
 		// The SQL migration marks KBs that have documents but no provider with "__pending_env__";

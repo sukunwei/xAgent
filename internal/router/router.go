@@ -17,6 +17,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
+	bihandler "github.com/Tencent/WeKnora/internal/handler/bi"
 	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
@@ -99,6 +100,11 @@ type RouterParams struct {
 	AutomationHandler            *handler.AutomationHandler
 	HostSandbox                  service.HostSandboxManager
 	OperationDispatcher          *operations.HandlerDispatcher
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// Chat BI 語意層的 handler。這個欄位屬於二次開發的 Chat BI 模組，
+	// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.3
+	BIHandler *bihandler.Handler
+	// ===== END WeKnora-ChatBI (二開) =====
 }
 
 // NewRouter 创建新的路由
@@ -305,6 +311,13 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterSessionRoutes(v1, params.SessionHandler, params.MessageSuggestionHandler, rbacGuards)
 		RegisterChatRoutes(v1, params.SessionHandler, rbacGuards)
 		RegisterMessageRoutes(v1, params.MessageHandler, rbacGuards)
+		// ===== BEGIN WeKnora-ChatBI (二開) =====
+		// Chat BI 語意層的管理路由。這個呼叫屬於二次開發的 Chat BI 模組，
+		// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.3 / §6.3
+		if params.BIHandler != nil {
+			RegisterBIRoutes(v1, params.BIHandler, rbacGuards)
+		}
+		// ===== END WeKnora-ChatBI (二開) =====
 		RegisterModelRoutes(v1, params.ModelHandler, params.ModelCredentialsHandler, rbacGuards)
 		RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
 		RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)

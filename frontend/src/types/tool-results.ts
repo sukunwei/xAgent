@@ -34,6 +34,7 @@ export type DisplayType =
     | 'image_view'
     | 'mcp_discovery'
     | 'mcp_call'
+    | 'bi_query'
     | 'find_operations'
     | 'run_operation'
     | 'search_weknora_docs'
@@ -193,6 +194,54 @@ export interface DatabaseQueryData {
     columns: string[];
     rows: Array<Record<string, any>>;
     row_count: number;
+}
+
+// One condition the query used, so the card can say what it looked at.
+export interface BiQueryChartFilter {
+    kind: string;
+    dimension?: string;
+    label: string;
+    value: string;
+}
+
+// The chart the backend recommends for a question-answering result.
+//
+// The backend sends the shape, not a picture: the type, the two axes named
+// after the columns they read, the role each column plays, the number format
+// of the metric and the conditions of the query. The front end refines the
+// type by the shape of the data and draws the chart itself.
+export interface BiQueryChart {
+    type: 'line' | 'bar' | 'kpi' | 'table' | 'pie';
+    x?: string;
+    y?: string;
+    x_label?: string;
+    y_label?: string;
+    // x_role is "time" or "category"; y_role is "metric".
+    x_role?: string;
+    y_role?: string;
+    // value_format is the number format of the metric ("#,##0.00").
+    value_format?: string;
+    // value_unit is the unit of the metric.
+    value_unit?: string;
+    // filters are the conditions the query used.
+    filters?: BiQueryChartFilter[];
+}
+
+// BiQueryData is the result of a question answered by the semantic layer.
+//
+// The rows are lists, in the order of the columns: the backend sends the
+// columns and the rows separately.
+export interface BiQueryData {
+    display_type: 'bi_query';
+    status: 'ok' | 'clarify';
+    s2sql?: string;
+    sql?: string;
+    columns: string[];
+    rows: any[][];
+    chart?: BiQueryChart;
+    warnings?: string[];
+    candidates?: string[];
+    elapsed_ms?: number;
 }
 
 // Web search result item
@@ -484,6 +533,7 @@ export type ToolResultData =
     | ThinkingData
     | PlanData
     | DatabaseQueryData
+    | BiQueryData
     | WebSearchResultsData
     | WebFetchResultsData
     | GrepResultsData

@@ -74,6 +74,11 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		sourceIDKeys: map[string]struct{}{"knowledge_base_ids": {}},
 		sourceOutput: true,
 	},
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// bi_query 的輸出要讓模型看到欄位與資料列，否則模型只會看到一句摘要。
+	// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	"bi_query": {sourceOutput: true},
+	// ===== END WeKnora-ChatBI (二開) =====
 	// read_document takes one id that may name a document (doc://N) or a chunk
 	// (chunk://N); the "id" key resolves against both handle tables.
 	"read_document": {

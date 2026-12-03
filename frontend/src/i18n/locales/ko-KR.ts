@@ -1,4 +1,5 @@
 import common from './ko-KR/common.ts'
+import bi from './ko-KR/bi.ts'
 import auth from './ko-KR/auth.ts'
 import chat from './ko-KR/chat.ts'
 import agent from './ko-KR/agent.ts'
@@ -10,6 +11,7 @@ import system from './ko-KR/system.ts'
 
 export default {
   ...common,
+  ...bi,
   ...auth,
   ...chat,
   ...agent,

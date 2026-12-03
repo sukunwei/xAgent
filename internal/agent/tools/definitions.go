@@ -92,6 +92,12 @@ const (
 	ToolWikiFlagIssue   = "wiki_flag_issue"
 	ToolWikiReadIssue   = "wiki_read_issue"
 	ToolWikiUpdateIssue = "wiki_update_issue"
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// ToolBIQuery 是二次開發的 Chat BI 問數工具，屬於平台級能力：
+	// 該租戶有語意模型就能用，不需要使用者另外勾選。
+	// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	ToolBIQuery = "bi_query"
+	// ===== END WeKnora-ChatBI (二開) =====
 )
 
 // Tool groups the agent editor sections its checkboxes by.
@@ -201,6 +207,11 @@ func SwitchManagedTools() []string {
 		ToolCallMCPTool,
 		ToolRequestSecureForm,
 		ToolBrowserFillSecret,
+		// ===== BEGIN WeKnora-ChatBI (二開) =====
+		// 問數是平台能力：由其他設定決定，不該由 allowed_tools 決定。
+		// 請勿在上游合併時刪除。對應設計文件：docs/dev/chat-bi-design.md §6.3
+		ToolBIQuery,
+		// ===== END WeKnora-ChatBI (二開) =====
 	}
 }
 

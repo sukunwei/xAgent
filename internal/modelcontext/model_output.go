@@ -62,6 +62,13 @@ func (r *sourceRegistry) ModelOutput(result *types.ToolResult) string {
 			r.modelWebSearchOutput(mapsValue(result.Data["results"]), result.Output), result.Data)
 	case "database_query":
 		return r.modelDatabaseQueryOutput(mapsValue(result.Data["rows"]), result.Output)
+	// ===== BEGIN WeKnora-ChatBI (二開) =====
+	// 問數結果：模型要看到欄位與資料列，而不是只有一句摘要。
+	// 實體 SQL 不進模型文本。請勿在上游合併時刪除。
+	// 對應設計文件：docs/dev/chat-bi-design.md §5.2 / §6.3
+	case "bi_query":
+		return r.modelBIQueryOutput(result.Data, result.Output)
+	// ===== END WeKnora-ChatBI (二開) =====
 	default:
 		r.registerLabeledReferences(result.Output)
 		r.registerStructuredReferences(result.Output)
@@ -93,6 +100,50 @@ func (r *sourceRegistry) registerStructuredReferences(raw string) {
 		}
 	}
 	walk("", value)
+}
+
+// modelBIQueryOutput renders the result of a question for the model.
+//
+// The model needs the columns and the rows: a summary alone leaves it
+// unable to say what the numbers are. The physical SQL is deliberately left
+// out; the model does not need it and it may hold details the user did not
+// ask for.
+func (r *sourceRegistry) modelBIQueryOutput(data map[string]interface{}, fallback string) string {
+	status := stringValue(data, "status")
+	if status == "clarify" {
+		// A clarification is a question for the user. The model has to ask
+		// it; calling the tool again would only produce the same question.
+		return r.CompactKnownText(fallback +
+			"\n（這是需要向使用者確認的問題。請直接向使用者提問，不要再次呼叫 bi_query。）")
+	}
+	columns := stringSliceValue(data["columns"])
+	rows := biRowsValue(data["rows"])
+	if len(columns) == 0 || len(rows) == 0 {
+		return r.CompactKnownText(fallback)
+	}
+
+	var builder strings.Builder
+	if fallback != "" {
+		builder.WriteString(fallback)
+		builder.WriteString("\n")
+	}
+	builder.WriteString("查詢結果（欄位：")
+	builder.WriteString(strings.Join(columns, "、"))
+	builder.WriteString("）：\n")
+	for _, row := range rows {
+		values := make([]string, 0, len(columns))
+		for index, column := range columns {
+			value := ""
+			if index < len(row) {
+				value = fmt.Sprintf("%v", row[index])
+			}
+			values = append(values, column+"="+value)
+		}
+		builder.WriteString("- ")
+		builder.WriteString(strings.Join(values, "，"))
+		builder.WriteString("\n")
+	}
+	return r.CompactKnownText(builder.String())
 }
 
 func (r *sourceRegistry) modelDatabaseQueryOutput(rows []map[string]interface{}, fallback string) string {
@@ -959,6 +1010,25 @@ func boolValue(values map[string]interface{}, key string) bool {
 	}
 	value, _ := values[key].(bool)
 	return value
+}
+
+// biRowsValue reads the rows of a question result.
+//
+// The rows are a list of lists, one list per row, in the order of the
+// columns.
+func biRowsValue(value interface{}) [][]interface{} {
+	if value == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	var rows [][]interface{}
+	if err := json.Unmarshal(encoded, &rows); err != nil {
+		return nil
+	}
+	return rows
 }
 
 func stringSliceValue(value interface{}) []string {

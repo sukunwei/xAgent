@@ -635,6 +635,7 @@ export default {
     }
   },
   menu: {
+    bi: "智慧問數",
     sessionInProgress: '會話進行中',
     sessionUnread: '有新回覆',
     knowledgeBase: '知識庫',
